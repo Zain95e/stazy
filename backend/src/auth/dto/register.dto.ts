@@ -14,7 +14,6 @@ export class RegisterDto {
   phone?: string;
 
   @IsString()
-  @MinLength(8)
   password: string;
 
   // Students self-register directly; managers self-register but stay

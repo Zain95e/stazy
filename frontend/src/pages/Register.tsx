@@ -82,8 +82,6 @@ export default function Register() {
           label="Password"
           type="password"
           required
-          minLength={8}
-          hint="At least 8 characters"
           autoComplete="new-password"
           value={form.password}
           onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
