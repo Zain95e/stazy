@@ -1,0 +1,17 @@
+# Quick way to run PostgreSQL locally without installing it directly.
+# Usage: docker compose up -d
+version: '3.8'
+services:
+  postgres:
+    image: postgres:15
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: stazy_user
+      POSTGRES_PASSWORD: change_me
+      POSTGRES_DB: stazy_db
+    ports:
+      - '5432:5432'
+    volumes:
+      - stazy_pg_data:/var/lib/postgresql/data
+volumes:
+  stazy_pg_data:
