@@ -30,7 +30,8 @@ INSERT INTO users (id, "fullName", email, phone, "passwordHash", role, "verifica
 
   -- Admin
   ('33333333-3333-3333-3333-333333333333', 'Site Admin', 'admin@stazy.app', '03009998888',
-   '$2b$12$XMeSfXlYqYf6iemP1MJovuiAEzpz04jscLzp2m/fLsSIAnBmRjbmW', 'admin', 'verified');
+   '$2b$12$XMeSfXlYqYf6iemP1MJovuiAEzpz04jscLzp2m/fLsSIAnBmRjbmW', 'admin', 'verified')
+ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO hostels (id, name, description, city, address, latitude, longitude, "nearestUniversity",
                       "distanceToUniversityKm", amenities, "imageUrls", status, "hasUnreviewedEdits",
@@ -81,7 +82,8 @@ INSERT INTO hostels (id, name, description, city, address, latitude, longitude, 
    'Quiet hostel by the river with power backup and daily cleaning.',
    'Mansehra', 'River Road, Mansehra', 34.3280, 73.1950, 'Hazara University',
    1.0, ARRAY['wifi','power_backup'], ARRAY[]::text[], 'active', true,
-   NULL, '22222222-2222-2222-2222-222222222223');
+   NULL, '22222222-2222-2222-2222-222222222223')
+ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO rooms (id, "roomType", "pricePerMonth", "totalCapacity", "availableCount", "hostelId") VALUES
   ('55555555-5555-5555-5555-555555555555', 'shared-2', 12000.00, 10, 6, '44444444-4444-4444-4444-444444444444'),
@@ -102,7 +104,8 @@ INSERT INTO rooms (id, "roomType", "pricePerMonth", "totalCapacity", "availableC
   ('6666666a-6666-6666-6666-666666666675', 'single', 25000.00, 4, 4, '44444444-4444-4444-4444-444444444449'),
   ('6666666a-6666-6666-6666-666666666676', 'shared-2', 16000.00, 8, 8, '44444444-4444-4444-4444-444444444449'),
 
-  ('6666666a-6666-6666-6666-666666666677', 'shared-2', 11000.00, 10, 7, '4444444a-4444-4444-4444-444444444451');
+  ('6666666a-6666-6666-6666-666666666677', 'shared-2', 11000.00, 10, 7, '4444444a-4444-4444-4444-444444444451')
+ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO bookings (id, status, "moveInDate", "respondByDate", "studentId", "roomId") VALUES
   ('77777777-7777-7777-7777-777777777777', 'approved', '2026-01-15', '2026-01-10T12:00:00Z',
@@ -118,7 +121,8 @@ INSERT INTO bookings (id, status, "moveInDate", "respondByDate", "studentId", "r
   ('7777777a-7777-7777-7777-77777777777c', 'approved', '2026-05-01', '2026-04-25T12:00:00Z',
    '11111111-1111-1111-1111-111111111111', '6666666a-6666-6666-6666-666666666677'),
   ('7777777a-7777-7777-7777-77777777777d', 'pending_approval', '2026-09-01', '2026-07-09T12:00:00Z',
-   '11111111-1111-1111-1111-111111111116', '66666666-6666-6666-6666-666666666669');
+   '11111111-1111-1111-1111-111111111116', '66666666-6666-6666-6666-666666666669')
+ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO reviews (id, rating, comment, "studentId", "hostelId") VALUES
   ('88888888-8888-8888-8888-888888888888', 5, 'Great location and very responsive manager. Highly recommend!',
@@ -132,4 +136,5 @@ INSERT INTO reviews (id, rating, comment, "studentId", "hostelId") VALUES
   ('8888888a-8888-8888-8888-88888888888c', 5, 'Close to campus, quiet, and clean. Would book again.',
    '11111111-1111-1111-1111-111111111111', '4444444a-4444-4444-4444-444444444451'),
   ('8888888a-8888-8888-8888-88888888888d', 2, 'Overcrowded shared room, expected more space for the price.',
-   '11111111-1111-1111-1111-111111111116', '44444444-4444-4444-4444-444444444444');
+   '11111111-1111-1111-1111-111111111116', '44444444-4444-4444-4444-444444444444')
+ON CONFLICT (id) DO NOTHING;

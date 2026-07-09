@@ -9,7 +9,8 @@ import { Select, Textarea } from '../components/ui/Field';
 import Alert from '../components/ui/Alert';
 import EmptyState from '../components/ui/EmptyState';
 import { PageSpinner } from '../components/ui/Spinner';
-import { ImageOffIcon, MapPinIcon, StarIcon } from '../components/ui/icons';
+import ImageLightbox from '../components/ui/ImageLightbox';
+import { ExpandIcon, ImageOffIcon, MapPinIcon, StarIcon } from '../components/ui/icons';
 
 interface Room {
   id: string;
@@ -58,6 +59,7 @@ export default function HostelDetails() {
   const [rating, setRating] = useState(5);
   const [bookingSubmitting, setBookingSubmitting] = useState(false);
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   const load = () => api.get(`/hostels/${id}`).then((res) => setHostel(res.data));
 
@@ -104,16 +106,60 @@ export default function HostelDetails() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <div className="flex h-56 items-center justify-center overflow-hidden rounded-xl bg-brand-50 text-brand-400 sm:h-72">
-        {hostel.imageUrls[0] ? (
-          <img src={hostel.imageUrls[0]} className="h-full w-full object-cover" alt={hostel.name} />
-        ) : (
-          <div className="flex flex-col items-center gap-2 text-sm">
-            <ImageOffIcon className="h-8 w-8" />
-            No photos uploaded yet
-          </div>
-        )}
-      </div>
+      {hostel.imageUrls.length > 0 ? (
+        <>
+          <button
+            type="button"
+            onClick={() => setLightboxIndex(0)}
+            className="group relative block h-56 w-full overflow-hidden rounded-xl bg-brand-50 sm:h-72"
+          >
+            <img
+              src={hostel.imageUrls[0]}
+              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+              alt={hostel.name}
+            />
+            <div className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all duration-200 group-hover:bg-black/30 group-hover:opacity-100">
+              <span className="flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-sm font-medium text-white">
+                <ExpandIcon className="h-4 w-4" />
+                View photos
+              </span>
+            </div>
+            {hostel.imageUrls.length > 1 && (
+              <span className="absolute bottom-3 right-3 rounded-full bg-black/60 px-2.5 py-1 text-xs font-medium text-white">
+                1 / {hostel.imageUrls.length}
+              </span>
+            )}
+          </button>
+
+          {hostel.imageUrls.length > 1 && (
+            <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+              {hostel.imageUrls.map((url, i) => (
+                <button
+                  key={url}
+                  type="button"
+                  onClick={() => setLightboxIndex(i)}
+                  className="h-16 w-16 flex-shrink-0 overflow-hidden rounded-lg border border-gray-200 transition-opacity hover:opacity-80"
+                >
+                  <img src={url} className="h-full w-full object-cover" alt="" />
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="flex h-56 flex-col items-center justify-center gap-2 rounded-xl bg-brand-50 text-sm text-brand-400 sm:h-72">
+          <ImageOffIcon className="h-8 w-8" />
+          No photos uploaded yet
+        </div>
+      )}
+
+      {lightboxIndex !== null && (
+        <ImageLightbox
+          images={hostel.imageUrls}
+          startIndex={lightboxIndex}
+          onClose={() => setLightboxIndex(null)}
+        />
+      )}
 
       <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-3">
         <div className="lg:col-span-2">

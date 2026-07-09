@@ -1,6 +1,8 @@
-# Quick way to run PostgreSQL locally without installing it directly.
+# Full stack: Postgres + backend API + frontend web app, seeded with demo data.
 # Usage: docker compose up -d
-version: '3.8'
+#   - Frontend: http://localhost:5173
+#   - Backend:  http://localhost:3000/api
+#   - All seeded accounts use password: Password123! (see database/seed.sql)
 services:
   postgres:
     image: postgres:15
@@ -10,8 +12,74 @@ services:
       POSTGRES_PASSWORD: change_me
       POSTGRES_DB: stazy_db
     ports:
-      - '5432:5432'
+      - '${POSTGRES_PORT:-5432}:5432'
     volumes:
       - stazy_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U stazy_user -d stazy_db']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      PORT: 3000
+      # Enables TypeORM `synchronize` so tables are auto-created on boot
+      # (see backend/src/config/typeorm.config.ts) - no separate migration
+      # step needed for this seeded demo deployment.
+      NODE_ENV: development
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USERNAME: stazy_user
+      DB_PASSWORD: change_me
+      DB_NAME: stazy_db
+      JWT_SECRET: ${JWT_SECRET:-change-this-secret-in-real-deployments}
+      JWT_EXPIRES_IN: 7d
+      CORS_ORIGIN: '*'
+    ports:
+      - '${BACKEND_PORT:-3000}:3000'
+    volumes:
+      - stazy_uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "node -e \"require('http').get('http://localhost:3000/api/hostels',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))\""
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+  # One-shot: loads database/seed.sql once the backend (and therefore its
+  # auto-created schema) is up. Inserts use ON CONFLICT DO NOTHING, so it's
+  # safe if this re-runs on a subsequent `docker compose up`.
+  seed:
+    image: postgres:15
+    restart: 'no'
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: change_me
+    volumes:
+      - ./database/seed.sql:/seed.sql:ro
+    entrypoint: ['psql', '-h', 'postgres', '-U', 'stazy_user', '-d', 'stazy_db', '-f', '/seed.sql']
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:3000/api}
+    restart: unless-stopped
+    ports:
+      - '${FRONTEND_PORT:-5173}:5173'
+    depends_on:
+      - backend
+
 volumes:
   stazy_pg_data:
+  stazy_uploads:

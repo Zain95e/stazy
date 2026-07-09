@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -70,6 +71,13 @@ export class HostelsController {
     return this.hostelsService.setRoomAvailability(user.userId, roomId, availableCount);
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.MANAGER)
+  @Delete('manager/:id')
+  remove(@CurrentUser() user: { userId: string }, @Param('id') id: string) {
+    return this.hostelsService.remove(user.userId, id);
+  }
+
   // --- Admin routes ---
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -77,6 +85,13 @@ export class HostelsController {
   @Get('admin/pending')
   pending() {
     return this.hostelsService.findPendingVerification();
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  @Get('admin/all')
+  allForAdmin() {
+    return this.hostelsService.findAllForAdmin();
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -91,5 +106,12 @@ export class HostelsController {
   @Patch('admin/:id/reject')
   reject(@Param('id') id: string, @Body('reason') reason: string) {
     return this.hostelsService.reject(id, reason);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  @Delete('admin/:id')
+  removeAsAdmin(@Param('id') id: string) {
+    return this.hostelsService.removeAsAdmin(id);
   }
 }

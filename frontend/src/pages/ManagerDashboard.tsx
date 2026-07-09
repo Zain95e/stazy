@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
 import api from '../api/client';
 import Card from '../components/ui/Card';
 import Badge, { statusTone } from '../components/ui/Badge';
@@ -6,7 +6,8 @@ import Button from '../components/ui/Button';
 import { Input, Textarea } from '../components/ui/Field';
 import Alert from '../components/ui/Alert';
 import EmptyState from '../components/ui/EmptyState';
-import { BuildingIcon, ClipboardListIcon } from '../components/ui/icons';
+import Spinner from '../components/ui/Spinner';
+import { BuildingIcon, ClipboardListIcon, CloseIcon, UploadIcon } from '../components/ui/icons';
 
 interface Room {
   id: string;
@@ -41,7 +42,7 @@ const emptyForm = {
   nearestUniversity: '',
   distanceToUniversityKm: 1,
   amenities: 'wifi,power_backup',
-  imageUrls: '',
+  imageUrls: [] as string[],
   roomType: 'single',
   pricePerMonth: 15000,
   totalCapacity: 4,
@@ -53,6 +54,7 @@ export default function ManagerDashboard() {
   const [form, setForm] = useState(emptyForm);
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   const loadAll = () => {
     api.get('/hostels/manager/mine').then((res) => setHostels(res.data));
@@ -76,7 +78,7 @@ export default function ManagerDashboard() {
         nearestUniversity: form.nearestUniversity,
         distanceToUniversityKm: Number(form.distanceToUniversityKm),
         amenities: form.amenities.split(',').map((s) => s.trim()).filter(Boolean),
-        imageUrls: form.imageUrls.split(',').map((s) => s.trim()).filter(Boolean),
+        imageUrls: form.imageUrls,
         rooms: [
           {
             roomType: form.roomType,
@@ -95,6 +97,28 @@ export default function ManagerDashboard() {
     }
   };
 
+  const handleImageUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    setUploading(true);
+    setMessage('');
+    try {
+      const body = new FormData();
+      Array.from(files).forEach((file) => body.append('files', file));
+      const { data } = await api.post('/uploads/images', body);
+      setForm((f) => ({ ...f, imageUrls: [...f.imageUrls, ...data.urls] }));
+    } catch (err: any) {
+      setMessage(err.response?.data?.message || 'Could not upload images.');
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const removeImage = (url: string) => {
+    setForm((f) => ({ ...f, imageUrls: f.imageUrls.filter((u) => u !== url) }));
+  };
+
   const updateAvailability = async (roomId: string, availableCount: number) => {
     await api.patch(`/hostels/manager/rooms/${roomId}/availability`, { availableCount });
     loadAll();
@@ -102,6 +126,14 @@ export default function ManagerDashboard() {
 
   const respond = async (id: string, approve: boolean) => {
     await api.patch(`/bookings/${id}/${approve ? 'approve' : 'reject'}`);
+    loadAll();
+  };
+
+  const deleteListing = async (id: string, name: string) => {
+    if (!window.confirm(`Delete "${name}" permanently? This also removes its rooms, bookings, and reviews.`)) {
+      return;
+    }
+    await api.delete(`/hostels/manager/${id}`);
     loadAll();
   };
 
@@ -124,7 +156,12 @@ export default function ManagerDashboard() {
                     <p className="font-medium text-gray-900">{h.name}</p>
                     <p className="text-sm text-gray-500">{h.city}</p>
                   </div>
-                  <Badge tone={statusTone[h.status]}>{h.status.replace('_', ' ')}</Badge>
+                  <div className="flex items-center gap-2">
+                    <Badge tone={statusTone[h.status]}>{h.status.replace('_', ' ')}</Badge>
+                    <Button size="sm" variant="danger" onClick={() => deleteListing(h.id, h.name)}>
+                      Delete
+                    </Button>
+                  </div>
                 </div>
                 {h.rejectionReason && (
                   <p className="mt-1 text-xs text-red-500">Reason: {h.rejectionReason}</p>
@@ -209,12 +246,43 @@ export default function ManagerDashboard() {
               />
             </div>
             <div className="sm:col-span-2">
-              <Input
-                label="Image URLs"
-                hint="Comma separated"
-                value={form.imageUrls}
-                onChange={(e) => setForm((f) => ({ ...f, imageUrls: e.target.value }))}
-              />
+              <span className="mb-1.5 block text-sm font-medium text-gray-700">Photos</span>
+              <div className="flex flex-wrap gap-3">
+                {form.imageUrls.map((url) => (
+                  <div
+                    key={url}
+                    className="group relative h-20 w-20 overflow-hidden rounded-lg border border-gray-200"
+                  >
+                    <img src={url} alt="" className="h-full w-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => removeImage(url)}
+                      className="absolute right-0.5 top-0.5 rounded-full bg-black/60 p-0.5 text-white hover:bg-black/80"
+                    >
+                      <CloseIcon className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+                <label
+                  className={`flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-lg border border-dashed text-gray-400 transition-colors ${
+                    uploading
+                      ? 'cursor-not-allowed border-gray-200'
+                      : 'cursor-pointer border-gray-300 hover:border-brand-400 hover:text-brand-600'
+                  }`}
+                >
+                  {uploading ? <Spinner size={18} /> : <UploadIcon className="h-5 w-5" />}
+                  <span className="text-[10px]">{uploading ? 'Uploading' : 'Add photo'}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    multiple
+                    className="hidden"
+                    onChange={handleImageUpload}
+                    disabled={uploading}
+                  />
+                </label>
+              </div>
+              <p className="mt-1 text-xs text-gray-400">JPEG, PNG, or WEBP. Up to 10 photos.</p>
             </div>
             <Input
               required
@@ -237,7 +305,12 @@ export default function ManagerDashboard() {
               value={form.totalCapacity}
               onChange={(e) => setForm((f) => ({ ...f, totalCapacity: Number(e.target.value) }))}
             />
-            <Button type="submit" loading={submitting} className="sm:col-span-2">
+            <Button
+              type="submit"
+              loading={submitting}
+              disabled={uploading}
+              className="sm:col-span-2"
+            >
               Submit for verification
             </Button>
           </form>

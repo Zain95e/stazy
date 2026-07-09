@@ -1,7 +1,9 @@
 import {
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -12,11 +14,31 @@ import { FilterHostelDto } from './dto/filter-hostel.dto';
 import { HostelStatus } from '../common/enums/status.enum';
 
 @Injectable()
-export class HostelsService {
+export class HostelsService implements OnModuleInit {
+  private readonly logger = new Logger(HostelsService.name);
+  // Set once at boot: whether pg_trgm is available for fuzzy search (see onModuleInit).
+  private trgmAvailable = false;
+
   constructor(
     @InjectRepository(Hostel) private hostelRepo: Repository<Hostel>,
     @InjectRepository(Room) private roomRepo: Repository<Room>,
   ) {}
+
+  async onModuleInit() {
+    // pg_trgm is a "trusted" extension - installable by the DB owner without
+    // superuser. If it can't be enabled (e.g. locked-down managed Postgres),
+    // browse() below falls back to a plain ILIKE search instead of erroring.
+    try {
+      await this.hostelRepo.manager.query('CREATE EXTENSION IF NOT EXISTS pg_trgm');
+      this.trgmAvailable = true;
+    } catch (err) {
+      this.logger.warn(
+        `Could not enable pg_trgm — search will fall back to plain substring match: ${
+          (err as Error).message
+        }`,
+      );
+    }
+  }
 
   // Public search - only ever returns ACTIVE (admin-approved) listings (FR-1, FR-4).
   async browse(filter: FilterHostelDto) {
@@ -25,14 +47,6 @@ export class HostelsService {
       .leftJoinAndSelect('hostel.rooms', 'room')
       .where('hostel.status = :status', { status: HostelStatus.ACTIVE });
 
-    if (filter.city) {
-      qb.andWhere('LOWER(hostel.city) = LOWER(:city)', { city: filter.city });
-    }
-    if (filter.university) {
-      qb.andWhere('LOWER(hostel.nearestUniversity) LIKE LOWER(:uni)', {
-        uni: `%${filter.university}%`,
-      });
-    }
     if (filter.maxDistanceKm !== undefined) {
       qb.andWhere('hostel.distanceToUniversityKm <= :maxDistance', {
         maxDistance: filter.maxDistanceKm,
@@ -42,7 +56,49 @@ export class HostelsService {
       qb.andWhere('room.pricePerMonth <= :maxPrice', { maxPrice: filter.maxPrice });
     }
 
-    qb.orderBy('hostel.distanceToUniversityKm', 'ASC');
+    if (filter.q && this.trgmAvailable) {
+      // Typo-tolerant free-text search across name/city/university/address.
+      // word_similarity (not similarity/`%`) is used because it scores the query
+      // against the best-matching word *within* a longer field (e.g. "Hazera" still
+      // finds "Hazara University") rather than the two full strings' overall overlap.
+      // ILIKE is kept as a fallback for short substrings word_similarity can miss.
+      qb.andWhere(
+        `(
+          word_similarity(:q, hostel.name) > 0.3 OR
+          word_similarity(:q, hostel.city) > 0.3 OR
+          word_similarity(:q, hostel."nearestUniversity") > 0.3 OR
+          hostel.name ILIKE '%' || :q || '%' OR
+          hostel.city ILIKE '%' || :q || '%' OR
+          hostel."nearestUniversity" ILIKE '%' || :q || '%' OR
+          hostel.address ILIKE '%' || :q || '%'
+        )`,
+        { q: filter.q },
+      );
+      qb.addSelect(
+        `GREATEST(
+          word_similarity(:q, hostel.name),
+          word_similarity(:q, hostel.city),
+          word_similarity(:q, hostel."nearestUniversity")
+        )`,
+        'relevance',
+      ).setParameter('q', filter.q);
+      qb.orderBy('relevance', 'DESC').addOrderBy('hostel.distanceToUniversityKm', 'ASC');
+    } else if (filter.q) {
+      // Fallback when pg_trgm isn't available: plain substring match, no relevance ranking.
+      qb.andWhere(
+        `(
+          hostel.name ILIKE '%' || :q || '%' OR
+          hostel.city ILIKE '%' || :q || '%' OR
+          hostel."nearestUniversity" ILIKE '%' || :q || '%' OR
+          hostel.address ILIKE '%' || :q || '%'
+        )`,
+        { q: filter.q },
+      );
+      qb.orderBy('hostel.distanceToUniversityKm', 'ASC');
+    } else {
+      qb.orderBy('hostel.distanceToUniversityKm', 'ASC');
+    }
+
     return qb.getMany();
   }
 
@@ -111,6 +167,19 @@ export class HostelsService {
     return this.hostelRepo.save(hostel);
   }
 
+  async remove(managerId: string, hostelId: string) {
+    const hostel = await this.hostelRepo.findOne({
+      where: { id: hostelId },
+      relations: ['manager'],
+    });
+    if (!hostel) throw new NotFoundException('Hostel not found.');
+    if (hostel.manager.id !== managerId) {
+      throw new ForbiddenException('You do not manage this hostel.');
+    }
+    // Rooms/bookings/reviews cascade via ON DELETE CASCADE foreign keys.
+    await this.hostelRepo.remove(hostel);
+  }
+
   async setRoomAvailability(managerId: string, roomId: string, availableCount: number) {
     const room = await this.roomRepo.findOne({
       where: { id: roomId },
@@ -132,6 +201,20 @@ export class HostelsService {
       relations: ['manager', 'rooms'],
       order: { createdAt: 'ASC' },
     });
+  }
+
+  // Full moderation view - every listing regardless of status, for admin delete/oversight.
+  findAllForAdmin() {
+    return this.hostelRepo.find({
+      relations: ['manager', 'rooms'],
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async removeAsAdmin(hostelId: string) {
+    const hostel = await this.hostelRepo.findOne({ where: { id: hostelId } });
+    if (!hostel) throw new NotFoundException('Hostel not found.');
+    await this.hostelRepo.remove(hostel);
   }
 
   async approve(hostelId: string) {

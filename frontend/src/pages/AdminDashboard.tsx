@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../api/client';
 import Card from '../components/ui/Card';
+import Badge, { statusTone } from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import { Input } from '../components/ui/Field';
 import EmptyState from '../components/ui/EmptyState';
@@ -23,17 +24,26 @@ interface PendingHostel {
   city: string;
   manager: { fullName: string; email: string };
 }
+interface AllHostel {
+  id: string;
+  name: string;
+  city: string;
+  status: string;
+  manager: { fullName: string; email: string };
+}
 
 export default function AdminDashboard() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [pendingUsers, setPendingUsers] = useState<PendingUser[]>([]);
   const [pendingHostels, setPendingHostels] = useState<PendingHostel[]>([]);
+  const [allHostels, setAllHostels] = useState<AllHostel[]>([]);
   const [rejectReason, setRejectReason] = useState<Record<string, string>>({});
 
   const loadAll = () => {
     api.get('/admin/dashboard').then((res) => setSummary(res.data));
     api.get('/admin/managers/pending').then((res) => setPendingUsers(res.data));
     api.get('/hostels/admin/pending').then((res) => setPendingHostels(res.data));
+    api.get('/hostels/admin/all').then((res) => setAllHostels(res.data));
   };
 
   useEffect(loadAll, []);
@@ -50,6 +60,14 @@ export default function AdminDashboard() {
 
   const rejectHostel = async (id: string) => {
     await api.patch(`/hostels/admin/${id}/reject`, { reason: rejectReason[id] || 'Incomplete details' });
+    loadAll();
+  };
+
+  const deleteHostel = async (id: string, name: string) => {
+    if (!window.confirm(`Delete "${name}" permanently? This also removes its rooms, bookings, and reviews.`)) {
+      return;
+    }
+    await api.delete(`/hostels/admin/${id}`);
     loadAll();
   };
 
@@ -132,6 +150,32 @@ export default function AdminDashboard() {
                   onChange={(e) => setRejectReason((r) => ({ ...r, [h.id]: e.target.value }))}
                   className="mt-3"
                 />
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div>
+        <h2 className="mb-4 text-xl font-bold text-gray-900">All listings</h2>
+        {allHostels.length === 0 ? (
+          <EmptyState title="No listings yet" />
+        ) : (
+          <div className="space-y-2">
+            {allHostels.map((h) => (
+              <Card key={h.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
+                <div>
+                  <p className="font-medium text-gray-900">{h.name}</p>
+                  <p className="text-sm text-gray-500">
+                    {h.city} · listed by {h.manager.fullName} ({h.manager.email})
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Badge tone={statusTone[h.status]}>{h.status.replace('_', ' ')}</Badge>
+                  <Button size="sm" variant="danger" onClick={() => deleteHostel(h.id, h.name)}>
+                    Delete
+                  </Button>
+                </div>
               </Card>
             ))}
           </div>
